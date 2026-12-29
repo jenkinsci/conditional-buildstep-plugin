@@ -30,6 +30,7 @@ import hudson.model.AbstractBuild;
 import hudson.model.AbstractProject;
 import hudson.tasks.BuildStep;
 import hudson.tasks.BuildStepDescriptor;
+import hudson.tasks.BuildStepMonitor;
 import hudson.tasks.Builder;
 
 import java.io.IOException;
@@ -71,6 +72,36 @@ public class BuilderChain extends Builder {
             shouldContinue = buildStep.perform(build, launcher, listener);
         }
         return shouldContinue;
+    }
+
+    /**
+     * The chain must request the strongest synchronization scope required by any
+     * of the wrapped steps, otherwise Jenkins would run a wrapped step in
+     * parallel builds even though that step asked not to be run concurrently.
+     */
+    @Override
+    public BuildStepMonitor getRequiredMonitorService() {
+        return requiredMonitorService(conditionalbuilders);
+    }
+
+    static BuildStepMonitor requiredMonitorService(final List<BuildStep> buildSteps) {
+        BuildStepMonitor required = BuildStepMonitor.NONE;
+        if (buildSteps == null) {
+            return required;
+        }
+        for (BuildStep buildStep : buildSteps) {
+            if (buildStep == null) {
+                continue;
+            }
+            BuildStepMonitor monitor = buildStep.getRequiredMonitorService();
+            if (monitor == BuildStepMonitor.BUILD) {
+                return BuildStepMonitor.BUILD;
+            }
+            if (monitor == BuildStepMonitor.STEP) {
+                required = BuildStepMonitor.STEP;
+            }
+        }
+        return required;
     }
 
     @Override
