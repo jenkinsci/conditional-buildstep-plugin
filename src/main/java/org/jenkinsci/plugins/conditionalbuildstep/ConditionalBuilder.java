@@ -127,6 +127,9 @@ public class ConditionalBuilder extends Builder implements DependencyDeclarer {
      * for its single step. Without this, Jenkins only sees the default
      * {@link BuildStepMonitor#NONE} of {@link Builder} and may run a wrapped
      * step in parallel builds even though that step requires synchronization.
+     * {@link BuilderChain} additionally runs each wrapped step through its own
+     * monitor service, so {@link BuildStepMonitor#STEP} checkpoints stay keyed
+     * by the wrapped step's class rather than by this container's class.
      */
     @Override
     public BuildStepMonitor getRequiredMonitorService() {

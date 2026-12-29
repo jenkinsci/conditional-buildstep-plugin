@@ -14,6 +14,8 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ConditionalBuilder} (multiple steps) must expose the strongest
@@ -26,9 +28,19 @@ class RequiredMonitorServiceTest {
 
     private static class StubBuilder extends Builder {
         private final BuildStepMonitor monitor;
+        private final boolean result;
+        private final List<String> executions;
+        private final String name;
 
         StubBuilder(BuildStepMonitor monitor) {
+            this(monitor, true, null, null);
+        }
+
+        StubBuilder(BuildStepMonitor monitor, boolean result, List<String> executions, String name) {
             this.monitor = monitor;
+            this.result = result;
+            this.executions = executions;
+            this.name = name;
         }
 
         @Override
@@ -39,7 +51,10 @@ class RequiredMonitorServiceTest {
         @Override
         public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener)
                 throws IOException, InterruptedException {
-            return true;
+            if (executions != null) {
+                executions.add(name);
+            }
+            return result;
         }
     }
 
@@ -86,5 +101,26 @@ class RequiredMonitorServiceTest {
                 new StubBuilder(BuildStepMonitor.NONE),
                 new StubBuilder(BuildStepMonitor.STEP)));
         assertEquals(BuildStepMonitor.STEP, chain.getRequiredMonitorService());
+    }
+
+    @Test
+    void builderChainRunsStepsInOrderAndStopsOnFailure() throws Exception {
+        List<String> executions = new java.util.ArrayList<>();
+        BuilderChain chain = new BuilderChain(Arrays.<BuildStep>asList(
+                new StubBuilder(BuildStepMonitor.NONE, true, executions, "first"),
+                new StubBuilder(BuildStepMonitor.NONE, false, executions, "second"),
+                new StubBuilder(BuildStepMonitor.NONE, true, executions, "third")));
+        assertFalse(chain.perform((AbstractBuild<?, ?>) null, null, null));
+        assertEquals(Arrays.asList("first", "second"), executions);
+    }
+
+    @Test
+    void builderChainRunsAllStepsWhenAllSucceed() throws Exception {
+        List<String> executions = new java.util.ArrayList<>();
+        BuilderChain chain = new BuilderChain(Arrays.<BuildStep>asList(
+                new StubBuilder(BuildStepMonitor.NONE, true, executions, "first"),
+                new StubBuilder(BuildStepMonitor.NONE, true, executions, "second")));
+        assertTrue(chain.perform((AbstractBuild<?, ?>) null, null, null));
+        assertEquals(Arrays.asList("first", "second"), executions);
     }
 }
