@@ -111,12 +111,14 @@ class ConditionalBuilderMonitorConcurrencyTest {
             // reached the wrapped step. Poll its log for the checkpoint
             // wait message core prints when BuildStepMonitor.STEP blocks
             // (hudson.model.Messages: "{0} is waiting for a checkpoint on
-            // {1}", with {1} the step's display name). Seeing it proves the
+            // {1}", with {0} the step's display name and {1} the previous
+            // build, e.g. "Blocking step (test) is waiting for a
+            // checkpoint on test0 #1"). Seeing it proves the
             // second build arrived at the step's monitor and is being held
             // there while the first build still executes the step. If the
             // chain ever regresses to calling perform directly, the second
             // build enters the step instead and entries exceeds 1.
-            String waiting = "is waiting for a checkpoint on Blocking step (test)";
+            String waiting = "Blocking step (test) is waiting for a checkpoint on";
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
             boolean observedWaiting = false;
             while (System.nanoTime() < deadline) {
