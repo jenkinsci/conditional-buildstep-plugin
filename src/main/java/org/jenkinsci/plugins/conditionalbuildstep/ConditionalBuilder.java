@@ -36,7 +36,6 @@ import hudson.model.Descriptor;
 import hudson.model.Hudson;
 import hudson.tasks.BuildStep;
 import hudson.tasks.BuildStepDescriptor;
-import hudson.tasks.BuildStepMonitor;
 import hudson.tasks.Builder;
 
 import java.io.IOException;
@@ -120,20 +119,6 @@ public class ConditionalBuilder extends Builder implements DependencyDeclarer {
     @Deprecated
     public void setConditionalbuilders(List<BuildStep> conditionalbuilders) {
         this.conditionalbuilders = conditionalbuilders;
-    }
-
-    /**
-     * Delegate to the wrapped steps, like {@link SingleConditionalBuilder} does
-     * for its single step. Without this, Jenkins only sees the default
-     * {@link BuildStepMonitor#NONE} of {@link Builder} and may run a wrapped
-     * step in parallel builds even though that step requires synchronization.
-     * {@link BuilderChain} additionally runs each wrapped step through its own
-     * monitor service, so {@link BuildStepMonitor#STEP} checkpoints stay keyed
-     * by the wrapped step's class rather than by this container's class.
-     */
-    @Override
-    public BuildStepMonitor getRequiredMonitorService() {
-        return BuilderChain.requiredMonitorService(getConditionalbuilders());
     }
 
     @Override

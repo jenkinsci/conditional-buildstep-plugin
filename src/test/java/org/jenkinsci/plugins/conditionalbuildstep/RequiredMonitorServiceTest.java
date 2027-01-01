@@ -9,6 +9,7 @@ import hudson.tasks.Builder;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -18,11 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConditionalBuilder} (multiple steps) must expose the strongest
- * {@link BuildStepMonitor} required by its wrapped steps, matching what
- * {@code SingleConditionalBuilder} already does for its single step.
- * Otherwise Jenkins runs wrapped steps in parallel builds even when a
- * wrapped step asked for synchronization.
+ * Wrapped steps must run through their own {@link BuildStepMonitor} inside
+ * {@link BuilderChain}, the way Jenkins core runs top-level steps. The
+ * container itself keeps the default {@code NONE} monitor so that core does
+ * not block concurrent builds before the run condition is evaluated.
  */
 class RequiredMonitorServiceTest {
 
@@ -58,54 +58,25 @@ class RequiredMonitorServiceTest {
         }
     }
 
-    private static ConditionalBuilder conditionalBuilder(BuildStep... steps) {
-        List<BuildStep> builders = Arrays.asList(steps);
-        return new ConditionalBuilder(null, null, builders);
-    }
-
     @Test
-    void noWrappedStepsRequiresNoMonitor() {
-        assertEquals(BuildStepMonitor.NONE, conditionalBuilder().getRequiredMonitorService());
-        assertEquals(BuildStepMonitor.NONE,
-                new BuilderChain(Collections.emptyList()).getRequiredMonitorService());
-    }
-
-    @Test
-    void wrappedStepsWithoutMonitorRequirementStayNone() {
-        ConditionalBuilder builder = conditionalBuilder(
-                new StubBuilder(BuildStepMonitor.NONE),
-                new StubBuilder(BuildStepMonitor.NONE));
-        assertEquals(BuildStepMonitor.NONE, builder.getRequiredMonitorService());
-    }
-
-    @Test
-    void stepMonitorIsPropagated() {
-        ConditionalBuilder builder = conditionalBuilder(
-                new StubBuilder(BuildStepMonitor.NONE),
-                new StubBuilder(BuildStepMonitor.STEP));
-        assertEquals(BuildStepMonitor.STEP, builder.getRequiredMonitorService());
-    }
-
-    @Test
-    void buildMonitorWinsOverStepMonitor() {
-        ConditionalBuilder builder = conditionalBuilder(
-                new StubBuilder(BuildStepMonitor.STEP),
+    void containerKeepsNoneMonitorSoConditionIsEvaluatedFirst() {
+        ConditionalBuilder builder = new ConditionalBuilder(null, null, Arrays.<BuildStep>asList(
                 new StubBuilder(BuildStepMonitor.BUILD),
-                new StubBuilder(BuildStepMonitor.NONE));
-        assertEquals(BuildStepMonitor.BUILD, builder.getRequiredMonitorService());
-    }
-
-    @Test
-    void builderChainPropagatesStrongestMonitor() {
-        BuilderChain chain = new BuilderChain(Arrays.<BuildStep>asList(
-                new StubBuilder(BuildStepMonitor.NONE),
                 new StubBuilder(BuildStepMonitor.STEP)));
-        assertEquals(BuildStepMonitor.STEP, chain.getRequiredMonitorService());
+        assertEquals(BuildStepMonitor.NONE, builder.getRequiredMonitorService());
+        assertEquals(BuildStepMonitor.NONE,
+                new BuilderChain(Collections.<BuildStep>emptyList()).getRequiredMonitorService());
+        // Even populated with STEP/BUILD children, the chain itself must
+        // report NONE; synchronization happens per child inside perform.
+        assertEquals(BuildStepMonitor.NONE,
+                new BuilderChain(Arrays.<BuildStep>asList(
+                        new StubBuilder(BuildStepMonitor.STEP),
+                        new StubBuilder(BuildStepMonitor.BUILD))).getRequiredMonitorService());
     }
 
     @Test
     void builderChainRunsStepsInOrderAndStopsOnFailure() throws Exception {
-        List<String> executions = new java.util.ArrayList<>();
+        List<String> executions = new ArrayList<>();
         BuilderChain chain = new BuilderChain(Arrays.<BuildStep>asList(
                 new StubBuilder(BuildStepMonitor.NONE, true, executions, "first"),
                 new StubBuilder(BuildStepMonitor.NONE, false, executions, "second"),
@@ -116,7 +87,7 @@ class RequiredMonitorServiceTest {
 
     @Test
     void builderChainRunsAllStepsWhenAllSucceed() throws Exception {
-        List<String> executions = new java.util.ArrayList<>();
+        List<String> executions = new ArrayList<>();
         BuilderChain chain = new BuilderChain(Arrays.<BuildStep>asList(
                 new StubBuilder(BuildStepMonitor.NONE, true, executions, "first"),
                 new StubBuilder(BuildStepMonitor.NONE, true, executions, "second")));
