@@ -68,7 +68,20 @@ public class BuilderChain extends Builder {
             if (!shouldContinue) {
                 break;
             }
-            shouldContinue = buildStep.perform(build, launcher, listener);
+            // Run each wrapped step through its own monitor service, the way
+            // Jenkins core runs top-level steps. This matters for
+            // BuildStepMonitor.STEP: its checkpoint is keyed by the step's
+            // class, so delegating only at the ConditionalBuilder level would
+            // give every container the same checkpoint. A later build could
+            // then enter a container wrapping one STEP step while an earlier
+            // build is still executing it, just because the earlier build had
+            // already reported the shared container checkpoint for a previous
+            // container wrapping a different STEP step. The container itself
+            // deliberately keeps the default NONE monitor: core would block
+            // on an outer monitor before the run condition is evaluated, so
+            // concurrent builds would wait even when the condition is false
+            // and nothing runs.
+            shouldContinue = buildStep.getRequiredMonitorService().perform(buildStep, build, launcher, listener);
         }
         return shouldContinue;
     }
